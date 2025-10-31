@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GivDot Tutorial — Session 2: First Level GLM</title>
+
+    <link rel="stylesheet" href="tutorial.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <nav>
+        <div class="brand">
+          <h1>GivDot Tutorial</h1>
+          <p>Session 2: First Level GLM</p>
+        </div>
+        <div class="toc-head">Contents</div>
+        <ol>
+          <li><a href="#overview" class="active">Overview</a></li>
+          <li>
+            <a href="#first-overview" class="active"
+              >First-level GLM — Overview</a
+            >
+          </li>
+          <li><a href="#first-pipeline">First-level GLM — Gen_Pipeline</a></li>
+          <li>
+            <a href="#next-steps-first"
+              >First-level — Additional Considerations</a
+            >
+          </li>
+        </ol>
+      </nav>
+      <main>
+        <section id="overview">
+          <header>
+            <div class="stage">
+              <span class="dot"></span>
+              <h2>Overview</h2>
+            </div>
+          </header>
+          <div class="content">
+            <p>
+              After preprocessing your fNIRS data, the next step is statistical
+              analysis. The General Linear Model (GLM) is the standard framework
+              for analyzing neuroimaging data. It helps you answer a fundamental
+              question:
+              <strong
+                >Which brain regions showed activity related to my experimental
+                task?</strong
+              >
+            </p>
+
+            <p><strong>Tutorial objectives:</strong></p>
+            <ul>
+              <li>
+                Understand what the GLM is and why we use it for fNIRS analysis
+              </li>
+              <li>
+                Learn to prepare preprocessed data for statistical modeling
+              </li>
+              <li>Specify experimental conditions and nuisance regressors</li>
+              <li>
+                Build and estimate a first-level GLM for individual subjects
+              </li>
+              <li>Create contrasts to test specific hypotheses</li>
+              <li>Generate reusable GLM pipeline scripts</li>
+            </ul>
+
+            <p>
+              <strong>What is the General Linear Model?</strong> The GLM is a
+              statistical method that models your measured brain signals as a
+              combination of:
+            </p>
+            <ul>
+              <li>
+                <strong>Task-related responses:</strong> Brain activity caused
+                by your experimental conditions (e.g., viewing images,
+                performing calculations)
+              </li>
+              <li>
+                <strong>Nuisance effects:</strong> Confounding signals like
+                heart rate, respiration, or slow drifts that aren't related to
+                your task
+              </li>
+              <li><strong>Noise:</strong> Random measurement error</li>
+            </ul>
+
+            <p>
+              By separating these components, the GLM tells you how much of the
+              brain signal is truly explained by your experimental manipulation
+              versus other factors.
+            </p>
+
+            <div class="callout">
+              <strong>Key concepts covered:</strong>
+              <ul>
+                <li>
+                  Converting channel-wise data to scalp surface representation
+                  for spatial inference
+                </li>
+                <li>
+                  Specifying experimental conditions with onsets, durations, and
+                  timing
+                </li>
+                <li>
+                  Adding physiological regressors to control for confounds
+                </li>
+                <li>
+                  Building design matrices with hemodynamic response functions
+                </li>
+                <li>Estimating models and testing hypotheses with contrasts</li>
+                <li>
+                  Understanding first-level outputs: beta maps, contrast maps,
+                  and statistical results
+                </li>
+              </ul>
+              <p style="margin-top: 12px; font-size: 14px; color: var(--muted)">
+                <strong>Background:</strong> First-level GLM operates at the
+                individual subject level. For each subject, we estimate how
+                strongly each brain location responded to experimental
+                conditions. These subject-specific results form the input for
+                second-level (group) analysis, which tests whether effects are
+                consistent across the population.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="first-overview">
+          <header>
+            <div class="stage"><h2>First-level GLM — Overview</h2></div>
+          </header>
+          <div class="content">
+            <p>
+              The first-level GLM follows a systematic workflow with six main
+              steps. Each step builds on the previous one to create a complete
+              statistical model of your data.
+            </p>
+
+            <h3>The six-step workflow</h3>
+
+            <p>
+              <strong>1. Specify Data</strong><br />
+              Transform your preprocessed channel-wise measurements into a
+              format optimized for spatial analysis. This involves projecting
+              fNIRS signals onto a scalp surface mesh based on your optode
+              positions. By placing all subjects' data in a common anatomical
+              space, you reduce variability caused by different cap placements
+              and head shapes. You also choose which signal types to analyze
+              (HbO, HbR, or CBSI).
+            </p>
+
+            <p>
+              <strong>Why?</strong> Channel positions vary across subjects.
+              Putting data on a standard scalp surface allows meaningful spatial
+              comparisons and group-level inference.
+            </p>
+
+            <details>
+              <summary>Detailed information: Step 1 — Specify Data</summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_first_data</code> function takes your
+                  preprocessed channel-wise measurements and projects them onto
+                  a standard scalp surface mesh. Think of this like mapping your
+                  measurement points onto a 3D model of a head. The function
+                  uses the optode positions recorded during spatial registration
+                  to determine exactly where each channel is located.
+                </p>
+
+                <p>
+                  <strong>Signal selection:</strong> You choose which hemoglobin
+                  signal types to analyze:
+                </p>
+                <ul>
+                  <li>
+                    <strong>HbO (oxygenated hemoglobin):</strong> Typically
+                    increases with neural activity, has higher signal amplitude
+                    but also more systemic noise
+                  </li>
+                  <li>
+                    <strong>HbR (deoxygenated hemoglobin):</strong> Typically
+                    decreases with neural activity, has lower amplitude but
+                    potentially better specificity
+                  </li>
+                  <li>
+                    <strong
+                      >CBSI (correlation-based signal improvement):</strong
+                    >
+                    Combines HbO and HbR to optimize sensitivity while reducing
+                    systemic artifacts
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Multi-session handling:</strong> If you have multiple
+                  runs per subject, the function organizes data across sessions
+                  and prepares it for concatenation or separate modeling.
+                </p>
+
+                <p>
+                  <strong>Output:</strong> Surface-projected data files (GIfTI
+                  format) for each signal type, ready for GLM estimation. You'll
+                  also see updated metadata in the D structure indicating which
+                  data have been prepared for analysis.
+                </p>
+
+                <div class="callout">
+                  <strong>Technical note:</strong> The scalp projection uses the
+                  spatial registration information you created during
+                  preprocessing. Each channel's data is assigned to the nearest
+                  vertices on the scalp mesh, creating a continuous spatial
+                  representation. This standardized format enables group-level
+                  statistical inference across subjects with different cap
+                  placements.
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>2. Specify Conditions</strong><br />
+              Define your experimental design by extracting information about
+              what happened and when. For each condition in your experiment, you
+              specify the onset time (when did the stimulus appear?) and
+              duration (how long did it last?). GivDot formats this information
+              into files that SPM can read.
+            </p>
+
+            <p>
+              <strong>Why?</strong> The GLM needs to know your experimental
+              timeline to model when task-related brain responses should occur.
+            </p>
+
+            <details>
+              <summary>
+                Detailed information: Step 2 — Specify Conditions
+              </summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_first_condition</code> function extracts your
+                  experimental design information from the events files created
+                  during initialization. For each experimental condition, it
+                  retrieves:
+                </p>
+                <ul>
+                  <li>
+                    <strong>Condition names:</strong> Labels for each
+                    experimental condition (e.g., "Task", "Rest", "Visual",
+                    "Auditory")
+                  </li>
+                  <li>
+                    <strong>Onsets:</strong> The time (in seconds from recording
+                    start) when each trial or block began
+                  </li>
+                  <li>
+                    <strong>Durations:</strong> How long each trial or block
+                    lasted (in seconds)
+                  </li>
+                  <li>
+                    <strong>Parametric modulators (optional):</strong>
+                    Trial-by-trial variations in stimulus properties (e.g.,
+                    difficulty, intensity)
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>SPM format:</strong> GivDot converts this information
+                  into <code>multicond.mat</code> files—MATLAB files containing
+                  the variables <code>names</code>, <code>onsets</code>, and
+                  <code>durations</code> in the format SPM expects. This ensures
+                  compatibility with SPM's GLM estimation engine.
+                </p>
+
+                <p><strong>Session organization:</strong> You can either:</p>
+                <ul>
+                  <li>
+                    Keep conditions separate per session (useful if experimental
+                    design varied across runs)
+                  </li>
+                  <li>
+                    Concatenate into a single "super-session" with adjusted
+                    timing (useful when runs are identical repetitions)
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Output:</strong> One <code>multicond.mat</code> file
+                  per session in your GLM directory, ready to be incorporated
+                  into the design matrix.
+                </p>
+
+                <div class="callout warn">
+                  <strong>Important:</strong> Timing must be precise. Onsets are
+                  specified in seconds relative to the fNIRS recording start
+                  time. If your synchronization between task computer and fNIRS
+                  system was incorrect, your GLM results will be meaningless.
+                  Always verify timing using the data viewer before proceeding
+                  to GLM analysis.
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>3. Specify Regressors</strong><br />
+              Add nuisance regressors to account for confounding physiological
+              signals. Heart rate changes, breathing patterns, and skin
+              conductance all affect fNIRS measurements but aren't related to
+              your task. By including these as regressors, you can statistically
+              "remove" their influence, making task-related signals clearer.
+            </p>
+
+            <p>
+              <strong>Why?</strong> Physiological noise can obscure real brain
+              responses. Controlling for these confounds increases sensitivity
+              to detect true task effects.
+            </p>
+
+            <details>
+              <summary>
+                Detailed information: Step 3 — Specify Regressors
+              </summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_first_regressor</code> function prepares
+                  physiological and other nuisance signals to be included in
+                  your GLM as "covariates of no interest." These regressors help
+                  account for signal variance that isn't related to your
+                  experimental task.
+                </p>
+
+                <p><strong>Common regressors for fNIRS:</strong></p>
+                <ul>
+                  <li>
+                    <strong>Heart rate (HR):</strong> Cardiovascular effects
+                    influence blood flow in the scalp and brain
+                  </li>
+                  <li>
+                    <strong>Galvanic skin response (GSR):</strong> Sympathetic
+                    arousal affects peripheral blood flow
+                  </li>
+                  <li>
+                    <strong>Respiration:</strong> Breathing changes CO₂ levels,
+                    which dilate blood vessels
+                  </li>
+                  <li>
+                    <strong>Motion parameters:</strong> If you tracked head
+                    movement, these can be included as regressors
+                  </li>
+                  <li>
+                    <strong>Short-channel signals:</strong> Short
+                    source-detector separations primarily measure scalp/skull
+                    signals rather than brain activity
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Preprocessing options:</strong> Before adding
+                  regressors to the model, you can apply transformations:
+                </p>
+                <ul>
+                  <li>
+                    <strong>Demeaning:</strong> Center the signal around zero by
+                    subtracting the mean
+                  </li>
+                  <li>
+                    <strong>Z-scoring:</strong> Standardize to zero mean and
+                    unit variance
+                  </li>
+                  <li>
+                    <strong>Convolution with HRF:</strong> Model the delayed
+                    hemodynamic effect of physiological changes
+                  </li>
+                  <li>
+                    <strong>Temporal derivatives:</strong> Include the rate of
+                    change to capture timing variations
+                  </li>
+                  <li>
+                    <strong>Principal components (SVD):</strong> Reduce
+                    dimensionality if you have many correlated physiological
+                    channels
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Output:</strong> Regressor files
+                  (<code>regressors.mat</code>) containing matrices of nuisance
+                  signals, one per session. These will be added as additional
+                  columns in your design matrix.
+                </p>
+
+                <div class="callout ok">
+                  <strong>Strategy tip:</strong> Start with basic regressors (HR
+                  and GSR only) to avoid over-fitting. You can always rerun the
+                  GLM with additional regressors if needed. Include temporal
+                  derivatives only if you have strong theoretical reasons to
+                  expect timing variations in physiological effects.
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>4. Specify Design</strong><br />
+              Build the complete design matrix that combines your experimental
+              conditions and nuisance regressors. You also define the
+              hemodynamic response function (HRF)—a mathematical function
+              describing the expected shape and timing of the brain's blood flow
+              response to neural activity. Finally, set filtering parameters to
+              remove slow drifts.
+            </p>
+
+            <p>
+              <strong>Why?</strong> The design matrix is the core of the GLM—it
+              represents your model of what the data should look like if your
+              hypothesis is correct.
+            </p>
+
+            <details>
+              <summary>Detailed information: Step 4 — Specify Design</summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_first_design</code> function builds the complete
+                  GLM design matrix. This is where all your experimental
+                  conditions, nuisance regressors, and modeling parameters come
+                  together into a single specification.
+                </p>
+
+                <p><strong>Key design components:</strong></p>
+
+                <p>
+                  <strong>A. Basis functions (HRF modeling)</strong><br />
+                  The hemodynamic response function (HRF) describes how blood
+                  flow changes over time following a brief pulse of neural
+                  activity. GivDot supports several options:
+                </p>
+                <ul>
+                  <li>
+                    <strong>Canonical HRF (default):</strong> Uses SPM's
+                    standard HRF shape—peaks around 5-6 seconds after stimulus
+                    onset. Suitable for most analyses.
+                  </li>
+                  <li>
+                    <strong>Canonical + time derivative:</strong> Adds
+                    flexibility to capture slight timing differences (e.g.,
+                    faster or slower responses in different brain regions)
+                  </li>
+                  <li>
+                    <strong>Canonical + dispersion derivative:</strong> Allows
+                    the HRF to be slightly wider or narrower than the canonical
+                    shape
+                  </li>
+                  <li>
+                    <strong>FIR (Finite Impulse Response):</strong> Makes no
+                    assumptions about HRF shape—estimates the response at each
+                    time point in a window. Useful for exploratory analysis or
+                    unusual paradigms
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>B. Temporal filtering</strong><br />
+                  High-pass filtering removes slow drifts in the signal that can
+                  confound task-related responses:
+                </p>
+                <ul>
+                  <li>
+                    <strong>Cutoff period (default: 128 seconds):</strong>
+                    Removes signal fluctuations slower than this period. The
+                    cutoff should be longer than your longest experimental block
+                    to avoid removing real task effects.
+                  </li>
+                  <li>
+                    <strong>Why filter?</strong> Scanner drift, room temperature
+                    changes, and slow physiological variations create
+                    low-frequency trends unrelated to your task
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>C. Timing parameters</strong><br />
+                  Specify the sampling rate of your data and the microtime
+                  resolution for HRF convolution (how finely to model the
+                  hemodynamic response).
+                </p>
+
+                <p>
+                  <strong>Output:</strong> An <code>SPM.mat</code> file
+                  containing the complete design specification. This file
+                  includes:
+                </p>
+                <ul>
+                  <li>Design matrix structure (conditions + regressors)</li>
+                  <li>HRF convolution settings</li>
+                  <li>Filter parameters</li>
+                  <li>Session/run organization</li>
+                  <li>Links to your data files</li>
+                </ul>
+
+                <div class="callout">
+                  <strong>Understanding the design matrix:</strong> If you
+                  visualize the design matrix (using SPM's review function),
+                  you'll see a matrix where:<br />
+                  <ul>
+                    <li>
+                      <strong>Rows:</strong> Time points in your experiment
+                    </li>
+                    <li>
+                      <strong>Columns:</strong> Regressors (one per condition,
+                      plus nuisance regressors)
+                    </li>
+                    <li>
+                      <strong>Values:</strong> Expected signal at each time
+                      point for each regressor
+                    </li>
+                  </ul>
+                  The first few columns show your experimental conditions
+                  convolved with the HRF. Later columns show nuisance
+                  regressors. The rightmost columns often show session constants
+                  (mean signal per run).
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>5. Estimate Model</strong><br />
+              Fit the GLM to your data. For each location on the scalp surface,
+              the model estimates "beta weights"—numbers that tell you how
+              strongly that location responded to each condition. The estimation
+              also calculates how well the model fits and identifies any
+              remaining unexplained variance (residuals).
+            </p>
+
+            <p>
+              <strong>Why?</strong> Estimation produces the actual statistical
+              results—quantifying the strength of brain responses at each
+              measurement location.
+            </p>
+
+            <details>
+              <summary>Detailed information: Step 5 — Estimate Model</summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_first_estimate</code> function fits the GLM to
+                  your data. For each vertex on the scalp surface, it solves a
+                  regression equation to find the best-fitting beta weights.
+                </p>
+
+                <p>
+                  <strong>What are beta weights?</strong> Each beta represents
+                  the strength of response to a regressor:
+                </p>
+                <ul>
+                  <li>
+                    A <strong>positive beta</strong> for a task condition means
+                    that location showed increased HbO (or decreased HbR) during
+                    the task
+                  </li>
+                  <li>
+                    A <strong>negative beta</strong> means decreased HbO (or
+                    increased HbR)
+                  </li>
+                  <li>
+                    A <strong>beta near zero</strong> means little or no
+                    response
+                  </li>
+                  <li>Beta magnitude indicates response strength</li>
+                </ul>
+
+                <p>
+                  <strong>Statistical outputs:</strong> The estimation produces
+                  several key results:
+                </p>
+                <ul>
+                  <li>
+                    <strong>Beta images (beta_*.gii):</strong> Maps of parameter
+                    estimates for each regressor across the scalp surface
+                  </li>
+                  <li>
+                    <strong>Residuals (ResMS.gii):</strong> The variance
+                    unexplained by the model—used to compute statistical
+                    significance
+                  </li>
+                  <li>
+                    <strong>Variance explained (R²):</strong> How well the model
+                    fits the data at each location
+                  </li>
+                  <li>
+                    <strong>Regression diagnostics:</strong> Statistics for
+                    checking model assumptions
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Computation:</strong> The GLM estimation uses ordinary
+                  least squares (OLS) regression or, optionally, weighted least
+                  squares (WLS) if you've specified non-sphericity corrections.
+                  For N vertices and K regressors, this produces N×K beta
+                  estimates.
+                </p>
+
+                <p>
+                  <strong>Output files:</strong> The estimation updates your
+                  <code>SPM.mat</code> file and creates:
+                </p>
+                <ul>
+                  <li>Beta images for each regressor</li>
+                  <li>Residual variance maps</li>
+                  <li>Design matrix diagnostics</li>
+                </ul>
+
+                <div class="callout warn">
+                  <strong>Estimation time:</strong> Depending on your data size
+                  (number of vertices × time points) and computer speed,
+                  estimation can take several minutes to an hour per subject. Be
+                  patient! The computation is intensive but only needs to be
+                  done once per subject.
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>6. Test Contrasts</strong><br />
+              Create contrasts to test specific hypotheses. A contrast is a
+              comparison between conditions (e.g., "Is brain activity during
+              math tasks greater than during rest?" or "Does Condition A produce
+              more activation than Condition B?"). Each contrast produces a
+              statistical map showing where the effect is significant.
+            </p>
+
+            <p>
+              <strong>Why?</strong> Contrasts answer your research questions.
+              Without them, you have beta estimates but no hypothesis tests.
+            </p>
+
+            <details>
+              <summary>Detailed information: Step 6 — Test Contrasts</summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> After estimation, you have beta
+                  weights for every regressor at every scalp location. Contrasts
+                  allow you to test specific hypotheses by combining these betas
+                  in meaningful ways.
+                </p>
+
+                <p>
+                  <strong>What is a contrast?</strong> A contrast is a weighted
+                  sum of beta estimates. The weights specify which conditions to
+                  compare. For example:
+                </p>
+                <ul>
+                  <li>
+                    <strong>Simple effect:</strong> [1 0 0] tests whether
+                    Condition 1 differs from zero (is there any activation?)
+                  </li>
+                  <li>
+                    <strong>Difference between conditions:</strong> [1 -1 0]
+                    tests whether Condition 1 > Condition 2
+                  </li>
+                  <li>
+                    <strong>Average effect:</strong> [0.5 0.5 0] tests the mean
+                    of Conditions 1 and 2
+                  </li>
+                  <li>
+                    <strong>Interaction:</strong> [(1 -1) - (1 -1)] tests
+                    whether a difference between two conditions depends on
+                    another factor
+                  </li>
+                </ul>
+
+                <p>
+                  <strong
+                    >GivDot automatically creates useful contrasts:</strong
+                  >
+                </p>
+                <ul>
+                  <li>
+                    <strong>Effects of interest (F-contrast):</strong> Tests
+                    whether ANY of your task conditions produced activation
+                    (omnibus test)
+                  </li>
+                  <li>
+                    <strong>Individual condition effects (t-contrasts):</strong>
+                    One contrast per condition testing activation during that
+                    condition
+                  </li>
+                  <li>
+                    <strong>Pairwise comparisons (t-contrasts):</strong> All
+                    possible A > B comparisons between conditions
+                  </li>
+                </ul>
+
+                <p><strong>Types of contrasts:</strong></p>
+                <ul>
+                  <li>
+                    <strong>T-contrasts:</strong> Test directional hypotheses (A
+                    > B or A < B). Produce t-statistic maps.
+                  </li>
+                  <li>
+                    <strong>F-contrasts:</strong> Test whether a set of
+                    regressors jointly explains variance (non-directional).
+                    Produce F-statistic maps.
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Contrast images:</strong> For each contrast, GivDot
+                  creates:
+                </p>
+                <ul>
+                  <li>
+                    <strong>con_*.gii:</strong> Contrast estimate map (weighted
+                    combination of betas)
+                  </li>
+                  <li>
+                    <strong>spmT_*.gii or spmF_*.gii:</strong> Statistical map
+                    showing t- or F-values at each location
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Output:</strong> Updated <code>SPM.mat</code> with
+                  contrast definitions, plus contrast and statistic images for
+                  each specified contrast. These contrast images are what you'll
+                  take forward to second-level (group) analysis.
+                </p>
+
+                <div class="callout ok">
+                  <strong>Interpretation tip:</strong> First-level contrast maps
+                  show the effect size and statistical significance
+                  <em>within that individual subject</em>. High t-values
+                  indicate locations where the task produced reliable activation
+                  for that person. To make population-level claims, you'll need
+                  to perform second-level analysis across subjects (Session 3).
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>The complete pipeline:</strong> Together, these six steps
+              transform preprocessed timeseries into statistical maps that
+              answer questions about task-related brain activity. The output
+              from each subject's first-level analysis becomes the input for
+              second-level (group) analysis.
+            </p>
+          </div>
+        </section>
+
+        <section id="first-pipeline">
+          <header><h2>First-level GLM — Gen_Pipeline</h2></header>
+          <div class="content">
+            <p>
+              Add the following block to your <code>Gen_Pipeline.m</code> and
+              run. This appends the first-level GLM steps to your master
+              pipeline.
+            </p>
+
+            <div class="codebar">
+              <span class="label">MATLAB</span
+              ><button class="btn" data-copy="code-first-level">Copy</button>
+            </div>
+            <pre id="code-first-level"><code>
+%% First Level GLM
+%--------------------------------------------------------------------------
+S                        = [];
+S.process(1).function    = 'glm_first_data';
+S.process(1).mode        = '-default';
+S.process(2).function    = 'glm_first_condition';
+S.process(2).mode        = '-default';
+S.process(3).function    = 'glm_first_regressor';
+S.process(3).mode        = '-hr -gsr';
+S.process(4).function    = 'glm_first_design';
+S.process(4).mode        = '-default';
+S.process(5).function    = 'glm_first_estimate';
+S.process(5).mode        = '-default';
+
+S.master.name            = 'Master_Pipeline';
+S.master.path            =  PipeDir;
+S.master.mode            = 'append';
+S.data.path              =  DataDir;
+S.save.name              = 'Pipeline_FirstLevelGLM';
+S.save.path              =  PipeDir;
+dot_pipeline(S)</code></pre>
+
+            <p>
+              <strong>File selection prompt:</strong> When you run this code, a
+              file browser will appear. Navigate to your first subject's
+              <code>3_GLM</code> folder and select
+              <code>mmergedot_Sub02.mat</code>.
+            </p>
+
+            <br />
+
+            <h3>Generated files</h3>
+            <p>
+              After running this code, <code>dot_pipeline</code> creates three
+              files in your Pipeline folder:
+            </p>
+            <ul>
+              <li>
+                <code>Pipeline_FirstLevelGLM.m</code> — Stage script containing
+                all GLM function calls
+              </li>
+              <li>
+                <code>GUIDE_Pipeline_FirstLevelGLM.txt</code> — Documentation
+                for parameters
+              </li>
+              <li>
+                Updated <code>Master_Pipeline.m</code> with new GLM section
+              </li>
+            </ul>
+
+            <br />
+
+            <h3>Test on one subject</h3>
+            <p>
+              Open <code>Master_Pipeline.m</code> and run the
+              <code>Pipeline_FirstLevelGLM</code> section on the first subject
+              to test.
+            </p>
+
+            <div class="callout warn">
+              <strong>Processing time:</strong> GLM estimation takes 10-30
+              minutes per subject. Monitor the command window for progress.
+            </div>
+
+            <br />
+
+            <h3>Apply to all subjects</h3>
+            <p>
+              Once verified, uncomment <code>idxSub = 1:numel(SDirs);</code> in
+              <code>Master_Pipeline.m</code> and run the section again to
+              process all subjects.
+            </p>
+
+            <br />
+
+            <details>
+              <summary>Using SPM to review this stage</summary>
+              <div class="inner">
+                <p>
+                  You can use SPM to review the design matrix and contrast
+                  results. In the command window, enter <code>spm fmri</code>.
+                </p>
+
+                <p>
+                  <strong>Review design matrix:</strong> In SPM Menu → "Model
+                  specification, review and estimation" → "Review" → Load
+                  <code>SPM.mat</code> from subject's GLM folder. Check that the
+                  design matrix captured events as expected and verify design
+                  orthogonality.
+                </p>
+
+                <p>
+                  <strong>Review contrasts:</strong> In SPM Menu → "Inference" →
+                  "Results" → Load <code>SPM.mat</code> → Select contrast
+                  <code>001 {F}: Average effect of condition</code>. Use
+                  threshold p=0.001 (uncorrected), no masking, data type
+                  "Volumetric(2D/3D)".
+                </p>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <p class="footer">
+          Prepared for GivDot Session 2. This document is self-contained. You
+          can print it or view it offline.
+        </p>
+      </main>
+    </div>
+
+    <script src="tutorial.js"></script>
+  </body>
+</html>

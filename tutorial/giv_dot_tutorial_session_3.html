@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GivDot Tutorial — Session 3: Second Level GLM</title>
+
+    <link rel="stylesheet" href="tutorial.css" />
+  </head>
+  <body>
+    <div class="layout">
+      <nav>
+        <div class="brand">
+          <h1>GivDot Tutorial</h1>
+          <p>Session 3: Second Level GLM</p>
+        </div>
+        <div class="toc-head">Contents</div>
+        <ol>
+          <li><a href="#overview" class="active">Overview</a></li>
+          <li><a href="#second-workflow">Second-level GLM — Workflow</a></li>
+          <li>
+            <a href="#second-pipeline">Second-level GLM — Gen_Pipeline</a>
+          </li>
+          <li><a href="#report-workflow">Report Generation — Workflow</a></li>
+          <li><a href="#report-pipeline">Report Generation — Gen_Pipeline</a></li>
+          <li><a href="#next-steps-second">Second-level — Additional Considerations</a></li>
+        </ol>
+      </nav>
+      <main>
+        <section id="overview">
+          <header>
+            <div class="stage">
+              <span class="dot"></span>
+              <h2>Overview</h2>
+            </div>
+          </header>
+          <div class="content">
+            <p>
+              In the first two sessions, you preprocessed your fNIRS data and
+              performed first-level GLM analysis for individual subjects. Each
+              subject now has statistical maps showing which brain regions
+              responded to your experimental conditions. But here's the key
+              question:
+              <strong
+                >Are these effects consistent across your participant group, or
+                are they specific to just a few individuals?</strong
+              >
+            </p>
+
+            <p>
+              Second-level analysis answers this question. It takes the
+              individual subject results and tests whether effects generalize to
+              the broader population. This is what allows you to make scientific
+              claims like "viewing faces reliably activates temporal cortex in
+              healthy adults" rather than just "Subject 02 showed temporal
+              activation."
+            </p>
+
+            <p><strong>Tutorial objectives:</strong></p>
+            <ul>
+              <li>
+                Understand the purpose and logic of second-level (group)
+                analysis
+              </li>
+              <li>
+                Learn two common approaches: one-sample t-tests and factorial
+                designs
+              </li>
+              <li>
+                Build group-level GLM designs using first-level contrast images
+              </li>
+              <li>Estimate group models and perform statistical inference</li>
+              <li>
+                Control for multiple comparisons using Random Field Theory
+              </li>
+              <li>
+                Generate publication-ready results reports with brain
+                visualizations
+              </li>
+            </ul>
+
+            <p>
+              <strong>What is second-level GLM?</strong> While first-level GLM
+              operates on timeseries data (time × brain locations), second-level
+              GLM operates on contrast images (subjects × brain locations). Each
+              subject contributes a single number per brain location—their
+              contrast estimate from first-level analysis. The second-level
+              model tests whether these estimates are systematically different
+              from zero (or from each other) across the group.
+            </p>
+
+            <p>
+              <strong>Why use a two-level approach?</strong> This hierarchical
+              structure correctly accounts for variability both
+              <em>within</em> subjects (first level: measurement noise,
+              trial-to-trial variation) and <em>between</em> subjects (second
+              level: individual differences in brain responses). Without this
+              separation, your statistical tests would be overly
+              confident—treating each subject's data as if it came from
+              independent individuals, even though multiple measurements come
+              from the same person.
+            </p>
+
+            <div class="callout">
+              <strong>Key concepts covered:</strong>
+              <ul>
+                <li>Bringing first-level contrast images to the group level</li>
+                <li>One-sample t-test designs for testing single effects</li>
+                <li>
+                  Factorial designs for testing multiple conditions and
+                  interactions
+                </li>
+                <li>
+                  Multiple comparison correction using Random Field Theory
+                </li>
+                <li>
+                  Cluster-level and peak-level inference on scalp surfaces
+                </li>
+                <li>Creating anatomical labels and results tables</li>
+                <li>Generating publication-quality brain renderings</li>
+              </ul>
+              <p style="margin-top: 12px; font-size: 14px; color: var(--muted)">
+                <strong>Background:</strong> Second-level analysis allows
+                <em>population inference</em>—making claims that extend beyond
+                your specific sample. The statistical framework treats your
+                subjects as random samples from a population, testing whether
+                observed effects would likely replicate in new samples from the
+                same population. This is essential for scientific
+                generalization.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section id="second-workflow">
+          <header><h2>Second-level GLM — Workflow</h2></header>
+          <div class="content">
+            <p>
+              <strong>1. Specify Design</strong><br />
+              Define how your subject-level contrast images will be tested at
+              the group level. For each contrast of interest (e.g., Task vs
+              Rest, Condition A vs Condition B), you'll set up a one-sample
+              t-test that asks: "Is this effect consistently different from zero
+              across our participant group?"
+            </p>
+
+            <p>
+              <strong>Why one-sample t-tests?</strong> Each subject contributes
+              a single contrast value per brain location from their first-level
+              analysis. A one-sample t-test checks whether the average of these
+              values across subjects is reliably different from zero, indicating
+              a consistent group-level effect.
+            </p>
+
+            <details>
+              <summary>Detailed information: Step 1 — Specify Design</summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_second_design</code> function creates a
+                  second-level design matrix for each contrast you want to test.
+                  Unlike first-level analysis where the design matrix had
+                  multiple columns (one per condition), the second-level design
+                  for a one-sample t-test has just one column containing a "1"
+                  for each subject—representing the grand mean across
+                  participants.
+                </p>
+
+                <p><strong>Design structure:</strong></p>
+                <ul>
+                  <li>
+                    <strong>Rows:</strong> Each row represents one subject
+                  </li>
+                  <li>
+                    <strong>Column:</strong> A single column of ones (the
+                    intercept), testing whether the group mean differs from zero
+                  </li>
+                  <li>
+                    <strong>Input data:</strong> Contrast images from
+                    first-level analysis (one per subject per contrast)
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Multiple contrasts:</strong> You typically run
+                  separate one-sample t-tests for each first-level contrast of
+                  interest. For example:
+                </p>
+                <ul>
+                  <li>One test for "Task vs Rest" effect</li>
+                  <li>
+                    Another test for "High intensity vs Low intensity" effect
+                  </li>
+                  <li>Another for "Pleasant vs Unpleasant" effect</li>
+                </ul>
+
+                <p>
+                  This approach keeps each analysis simple and
+                  interpretable—each test answers a single, clear question about
+                  group-level effects.
+                </p>
+
+                <p>
+                  <strong>Output:</strong> SPM design structures saved to your
+                  Group directory, one per contrast, ready for estimation. The
+                  design includes paths to all subjects' contrast images and the
+                  statistical model specification.
+                </p>
+
+                <div class="callout">
+                  <strong>Alternative approaches:</strong> While this tutorial
+                  focuses on one-sample t-tests, second-level designs can also
+                  include:
+                  <ul>
+                    <li>
+                      <strong>Two-sample t-tests:</strong> Comparing two groups
+                      (e.g., patients vs controls)
+                    </li>
+                    <li>
+                      <strong>Factorial designs:</strong> Testing interactions
+                      between factors (e.g., Group × Condition)
+                    </li>
+                    <li>
+                      <strong>Covariates:</strong> Including continuous
+                      predictors like age or behavioral scores
+                    </li>
+                  </ul>
+                  These more complex designs are covered in the "Additional
+                  Considerations" section.
+                </div>
+              </div>
+            </details>
+
+            <br />
+
+            <p>
+              <strong>2. Estimate Model & Inference</strong><br />
+              Run the statistical test at every location on the scalp surface.
+              This gives you a test statistic (t-value) for each vertex,
+              indicating the strength of evidence for an effect at that
+              location. Then apply multiple comparisons correction to determine
+              which regions show statistically significant effects that you can
+              trust.
+            </p>
+
+            <p>
+              <strong>Why correct for multiple comparisons?</strong> You're
+              performing thousands of statistical tests simultaneously (one per
+              vertex on the scalp mesh). Without correction, you'd expect many
+              false positives just by chance. Multiple comparisons correction
+              accounts for this, ensuring your reported findings are reliable.
+            </p>
+
+            <details>
+              <summary>
+                Detailed information: Step 2 — Estimate Model & Inference
+              </summary>
+              <div class="inner">
+                <p>
+                  <strong>What happens:</strong> The
+                  <code>dot_glm_second_estimate</code> function does two main
+                  things:
+                </p>
+
+                <p><strong>Part A: Model estimation</strong></p>
+                <ul>
+                  <li>
+                    At each vertex (scalp location), calculate the mean contrast
+                    value across subjects
+                  </li>
+                  <li>
+                    Calculate the variability (standard error) around that mean
+                  </li>
+                  <li>Compute a t-statistic: mean ÷ standard error</li>
+                  <li>
+                    This t-value tells you the signal-to-noise ratio—how strong
+                    and consistent the effect is relative to between-subject
+                    variability
+                  </li>
+                </ul>
+
+                <p><strong>Part B: Multiple comparisons correction</strong></p>
+                <p>
+                  The challenge: if you test 10,000 vertices and use p < 0.05
+                  for each test, you'd expect about 500 false positives (10,000
+                  × 0.05) even if there's no real effect anywhere. You need to
+                  adjust your threshold to account for testing many locations.
+                </p>
+
+                <p>
+                  <strong>Random Field Theory (RFT):</strong> GivDot uses Random
+                  Field Theory to correct for multiple comparisons. Rather than
+                  treating each vertex as independent, RFT accounts for the
+                  spatial smoothness of brain data—nearby vertices tend to have
+                  similar values because neural responses and hemodynamic
+                  signals spread across space.
+                </p>
+
+                <p>
+                  <strong>Key insight:</strong> Because neighboring locations
+                  aren't independent, you're not really performing 10,000
+                  independent tests. RFT estimates the "effective number" of
+                  independent tests based on how smooth your data is, then
+                  adjusts statistical thresholds accordingly. This gives you
+                  more power than overly conservative corrections (like
+                  Bonferroni) while still controlling false positives.
+                </p>
+
+                <p><strong>Inference levels:</strong></p>
+                <ul>
+                  <li>
+                    <strong>Cluster-level inference:</strong> Tests whether
+                    spatially connected regions (clusters) of activation are
+                    larger than expected by chance. More sensitive for detecting
+                    extended regions of effect.
+                  </li>
+                  <li>
+                    <strong>Peak-level inference:</strong> Tests whether
+                    individual peak t-values exceed what you'd expect by chance.
+                    More sensitive for detecting focal effects.
+                  </li>
+                </ul>
+
+                <p>
+                  <strong>Output:</strong> Statistical parametric maps (SPMs)
+                  showing where effects are significant, cluster tables listing
+                  significant regions, and corrected p-values. Results are saved
+                  in SPM format, allowing visualization and further exploration.
+                </p>
+
+                <div class="callout">
+                  <strong>Practical interpretation:</strong> After correction, a
+                  significant cluster means: "The probability of seeing a region
+                  this large and this strongly activated by chance alone is less
+                  than 5% (or whatever alpha level you set)." This gives you
+                  confidence that the effect is real and would likely replicate
+                  in a new sample from the same population.
+                </div>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <section id="second-pipeline">
+          <header><h2>Second-level GLM — Gen_Pipeline</h2></header>
+          <div class="content">
+            <p>
+              Add the following block to your <code>Gen_Pipeline.m</code> and
+              run. This appends the GLM steps to your master pipeline.
+            </p>
+            <div class="codebar">
+              <span class="label">MATLAB</span
+              ><button class="btn" data-copy="code-second-level">Copy</button>
+            </div>
+            <pre id="code-second-level"><code>
+%% Second Level GLM
+%--------------------------------------------------------------------------
+S                        = [];
+S.process(1).function    = 'glm_second_design';
+S.process(1).mode        = '-default';
+S.process(2).function    = 'glm_second_estimate';
+S.process(2).mode        = '-default';
+
+S.master.name            = 'Master_Pipeline';
+S.master.path            =  PipeDir;
+S.master.mode            = 'append';
+S.data.path              =  DataDir;
+S.save.name              = 'Pipeline_SecondLevelGLM';
+S.save.path              =  PipeDir;
+dot_pipeline(S)</code></pre>
+          </div>
+        </section>
+
+        <section id="report-workflow">
+          <header><h2>Report Generation — Workflow</h2></header>
+          <div class="content">
+            <p>[Placeholder: Overview of report generation workflow - creating brain visualizations, scalp projections, and results tables]</p>
+          </div>
+        </section>
+
+        <section id="report-pipeline">
+          <header><h2>Report Generation — Gen_Pipeline</h2></header>
+          <div class="content">
+            <p>[Placeholder: MATLAB code for report generation pipeline]</p>
+          </div>
+        </section>
+
+        <section id="next-steps-second">
+          <header><h2>Second-level — Additional Considerations</h2></header>
+          <div class="content">
+            <p>[Placeholder: Additional topics and advanced considerations]</p>
+          </div>
+        </section>
+
+        <p class="footer">
+          Prepared for GivDot Session 3. This document is self-contained. You
+          can print it or view it offline.
+        </p>
+      </main>
+    </div>
+
+    <script src="tutorial.js"></script>
+  </body>
+</html>

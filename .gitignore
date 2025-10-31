@@ -1,0 +1,32 @@
+# Backup and autosave files
+*.asv
+*.bak
+
+# MATLAB figures and other binary files
+*.fig
+*.mex*
+*.mdl
+*.slx
+*.slxc
+*.mlappinstall
+*.mlpkginstall
+
+# Simulink cache and code generation
+slprj/
+sccprj/
+codegen/
+work/
+*.autosave
+
+# MATLAB project files (if you'd rather not share them)
+*.prj
+
+# User-specific settings
+*.tmPreferences
+*.settings
+*.mlsettings
+
+# Ignore downloaded SPM folders
+external/spm-main/
+external/spm12-main/
+info/

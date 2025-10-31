@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+<title>GivDot Tutorial — Session 1: Data Initialisation, Visual Inspection, Preprocessing and Merging</title>
+
+<link rel="stylesheet" href="tutorial.css">
+
+</head>
+<body>
+<div class="layout">
+  <nav>
+    <div class="brand">
+      <h1>GivDot Tutorial</h1>
+      <p>Session 1: Data Initialisation, Visual Inspection, Preprocessing and Merging</p>
+    </div>
+    <div class="toc-head">Contents</div>
+    <ol>
+      <li><a href="#overview" class="active">Overview</a></li>
+      <li><a href="#quickstart">Getting Started</a></li>
+      <li><a href="#gen-pipeline">Pipeline Generation</a></li>
+      <li><a href="#stage-init">1. Initialisation</a></li>
+      <li><a href="#stage-view-nirs">2. Visual Inspection of fNIRS</a></li>
+      <li><a href="#stage-view-phys">3. Visual Inspection of physiology</a></li>
+      <li><a href="#stage-preproc">4. fNIRS preprocessing</a></li>
+      <li><a href="#stage-merge">5. Merge fNIRS and physiology</a></li>
+      <li><a href="#appendix-example">Appendix. Complete Gen_Pipeline example</a></li>
+      <li><a href="#appendix-example-master">Appendix. Complete Master_Pipeline example</a></li>
+    </ol>
+  </nav>
+  <main>
+    <section id="overview">
+      <header>
+        <div class="stage"><span class="dot"></span><h2>Overview</h2></div>
+      </header>
+      <div class="content">
+        <p>This tutorial demonstrates how to build an automated preprocessing pipeline using GivDot's pipeline generation system. You'll work with fNIRS and physiological timeseries data, moving from raw measurements through quality assessment and preprocessing to a merged, analysis-ready dataset.</p>
+
+        <p><strong>Tutorial objectives:</strong></p>
+        <ul>
+          <li>Load fNIRS and physiological timeseries into GivDot's data structure</li>
+          <li>Visually inspect raw signals and identify bad channels</li>
+          <li>Apply standard fNIRS preprocessing steps (conversion, filtering, motion correction)</li>
+          <li>Merge and synchronize brain and physiological measurements</li>
+          <li>Generate reusable pipeline scripts that can be applied across subjects</li>
+        </ul>
+
+        <p><strong>The pipeline approach:</strong> GivDot's <code>dot_pipeline</code> function generates stage-specific scripts and a master control script based on your specifications. You define the processing workflow once, test it on a single subject, then apply it consistently across your entire dataset.</p>
+        <div class="callout">
+  <strong>Key concepts covered:</strong>
+  <ul>
+    <li>Building a Gen_Pipeline script using <code>dot_pipeline</code></li>
+    <li>Loading fNIRS (.nirs format) and physiological data into GivDot structures</li>
+    <li>Quality assessment using visual inspection and channel marking</li>
+    <li>Standard preprocessing: optical density conversion, motion correction, filtering, chromophore calculation</li>
+    <li>Temporal alignment and merging of multimodal timeseries</li>
+  </ul>
+  <p style="margin-top: 12px; font-size: 14px; color: var(--muted);">
+    <strong>Background:</strong> fNIRS (functional near-infrared spectroscopy) measures hemodynamic responses in the brain using near-infrared light (650-950 nm). Optodes placed on the scalp emit and detect light; changes in absorption reflect variations in oxygenated (HbO) and deoxygenated (HbR) hemoglobin concentrations, which correlate with neural activity.
+  </p>
+</div>
+      </div>
+    </section>
+
+    <section id="quickstart">
+      <header><h2>Getting Started</h2></header>
+      <div class="content">
+        <p>Before beginning the tutorial, ensure your MATLAB environment and data directories are properly configured.</p>
+
+        <div style="margin-bottom: 32px;">
+          <h3>1. MATLAB Environment</h3>
+          <p><strong>Minimum requirement:</strong> MATLAB R2023b or later</p>
+          <p>Verify your version:</p>
+          <pre><code>version</code></pre>
+        </div>
+
+        <br><br>
+
+        <div style="margin-bottom: 32px;">
+          <h3>2. GivDot Toolbox</h3>
+          <p><strong>Toolbox location:</strong></p>
+          <pre><code>G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-Release
+</code></pre>
+          <div class="callout danger">
+            <strong>Important:</strong>
+            <ul>
+              <li>GivDot is in active development. Use the shared drive version to ensure you have the latest release.</li>
+              <li>Do not create local copies unless specifically instructed.</li>
+            </ul>
+            <p><strong>Support:</strong> Report issues or suggestions to <a href="mailto:A.Levy@metabolightltd.co.uk">A.Levy@metabolightltd.co.uk</a></p>
+          </div>
+        </div>
+
+        <br><br>
+
+        <div style="margin-bottom: 32px;">
+          <h3>3. NIMCO Dataset</h3>
+          <p>Copy the tutorial dataset to your local workspace:</p>
+          <p><strong>Source location:</strong></p>
+          <pre><code>G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-NIMCO</code></pre>
+          <p><strong>Copy command:</strong></p>
+          <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="nimco-copy">Copy</button></div>
+          <pre id="nimco-copy"><code>
+src = 'G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-NIMCO';
+dst = 'G:\My Drive\GLM_Training\NIMCO\Data';
+if ~exist(dst,'dir')
+    mkdir(dst)
+end
+copyfile(src, dst);
+
+pipe = 'G:\My Drive\GLM_Training\NIMCO\Pipeline';
+if ~exist(pipe,'dir')
+    mkdir(pipe)
+end
+cd(pipe)
+          </code></pre>
+
+          <div class="callout" style="margin-top: 16px;">
+            <strong>About the NIMCO dataset:</strong>
+            <p>For detailed information about the experimental design, data structure, and file organization, see the <a href="NIMCO_summary.html" target="_blank">NIMCO Dataset Summary</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+    
+    <section id="gen-pipeline">
+      <header><h2>Pipeline Generation</h2></header>
+      <div class="content">
+        <p><strong>What you'll accomplish:</strong> In this section, you'll create a script called <code>Gen_Pipeline.m</code> that serves as a blueprint for your entire analysis workflow. This script doesn't process data directly—instead, it tells GivDot what processing steps you want to perform, and GivDot automatically generates executable scripts for you.</p>
+
+        <p><strong>How it works:</strong> When you run <code>dot_pipeline</code> with your specifications, GivDot creates two types of files:</p>
+        <ul>
+          <li><strong>Stage scripts:</strong> Individual processing scripts (e.g., <code>Pipeline_Initialisation.m</code>) that perform specific tasks like loading data or applying filters</li>
+          <li><strong>Master script:</strong> A control script (<code>Master_Pipeline.m</code>) that calls all your stage scripts in sequence, managing the workflow across all subjects</li>
+        </ul>
+
+        <p><strong>The development workflow:</strong> You'll add processing stages one at a time to <code>Gen_Pipeline.m</code>. Each time you add a stage, GivDot generates the corresponding code and updates the master script. You'll test each stage on one subject first, then apply it to your full dataset once you've confirmed it works correctly.</p>
+
+        <br>
+
+        <h3>Step 1: Create Gen_Pipeline.m</h3>
+        <p>Create a new file called <code>Gen_Pipeline.m</code> in your Pipeline directory. This will be your pipeline specification script.</p>
+
+           <img src="tutorial_session1_newscript.png"
+                     alt="Create Gen_Pipeline.m"
+                     style="max-width: 100%; height: auto; display: block; margin: 1em auto;">
+
+        <h3>Step 2: Initialize paths and environment</h3>
+        <p>Define directory paths and load GivDot dependencies:</p>
+          <ul>
+            <li><code>PipeDir</code>: Output location for generated scripts</li>
+            <li><code>DataDir</code>: NIMCO dataset location</li>
+          </ul>
+
+        <p>Add the following to <code>Gen_Pipeline.m</code>:</p>
+
+        <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="tmpl-1">Copy</button></div>
+        <pre id="tmpl-1">
+          <code>
+          <!-- % Gen_Pipeline.m -->
+RootDir = 'G:\My Drive\GLM_Training';
+PipeDir = fullfile(RootDir,  'NIMCO','Pipeline');
+DataDir = fullfile(RootDir, 'NIMCO','Data');
+
+% add GivDot to path
+%-----------------------------------------------------------------------
+addpath('G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-Release')
+
+% add external toolboxes
+%-----------------------------------------------------------------------
+S                 = [];
+S.addpaths        = true;
+S.datapaths       = true;
+S.data_dir        = DataDir;
+[DDir,SDirs,GDir] = dot_paths(S);
+          </code></pre>
+
+        <h3>Step 3: Run the initialization section</h3>
+        <p>Execute this code block using MATLAB's "Run Section" button (or Ctrl+Enter) to initialize paths and load dependencies.</p>
+
+          <img src="tutorial_session1_run_initialisation.png"
+                     alt="Running the initialisation step in the pipeline"
+                     style="max-width: 70%; height: auto; display: block; margin: 1em auto;">
+
+        <p>You'll build the pipeline incrementally, testing each stage before applying it to all subjects.</p>
+       
+
+        <details>
+          <summary>NIMCO Dataset: Basics</summary>
+          <div class="inner">
+            <h4>Subject Folder Overview</h4>
+            <p>Each subject directory (e.g. <code>Subject02</code>) contains the following four subfolders:</p>
+            <ol>
+              <li><strong>fnirs/</strong><br>Contains the raw fNIRS data files in <code>.nirs</code> format as exported directly from NIRx acquisition systems. These include light intensity measurements, source–detector pairing, and metadata for preprocessing.<br>File naming convention: <code>SubXX_RunYY_&lt;DateCode&gt;.nirs</code> (e.g. <code>Sub02_Run01_2023-04-24_002.nirs</code>), one per run. Naming must be consistent across all associated files.</li>
+              <li><strong>phys/</strong><br>Contains physiological recordings (e.g. heart rate, GSR) in <code>.phys</code> format. This MATLAB-structured file includes:
+                <ul>
+                  <li><code>chlabels</code>: Cell array of channel labels (e.g. {'HR','GSR'})</li>
+                  <li><code>d</code>: Data matrix (time × channels)</li>
+                  <li><code>t</code>: Time vector</li>
+                </ul>
+                One file per run, named to match the corresponding <code>.nirs</code> file.</li>
+              <li><strong>events/</strong><br>Contains two files per run:
+                <ul>
+                  <li><em>Start file</em> (<code>*_start.mat</code>): key timestamps for aligning fNIRS, physiology, and task onsets (<code>nirs</code>, <code>phys</code>, <code>sync</code> fields as MATLAB datetime objects).</li>
+                  <li><em>Events file</em> (<code>*_events.mat</code>): experimental design in SPM format (<code>names</code>, <code>onsets</code>, <code>durations</code>, <code>params</code> cell arrays).</li>
+                </ul>
+                Naming convention: <code>SubXX_RunYY_start.mat</code>, <code>SubXX_RunYY_events.mat</code>.</li>
+              <li><strong>digitization/</strong><br>Contains spatial registration files for channel localisation and MNI projection:
+                <ul>
+                  <li><em>Optodes file</em> (<code>*_Optodes.csv</code>): 3D coordinates of sources/detectors.</li>
+                  <li><em>References file</em> (<code>*_References.csv</code>): 3D coordinates of anatomical landmarks.</li>
+                  <li><em>Channel config</em> (<code>ch_config.txt</code>): source–detector pairings.</li>
+                </ul>
+                Example: <code>Sub02_Optodes.csv</code>, <code>Sub02_References.csv</code>, <code>ch_config.txt</code>.</li>
+            </ol>
+            <p><strong>Summary</strong></p>
+            <table>
+              <tr><th>Folder</th><th>Content Description</th><th>File Types</th></tr>
+              <tr><td>fnirs/</td><td>Raw NIRx fNIRS recordings per run</td><td>.nirs</td></tr>
+              <tr><td>phys/</td><td>Custom-exported physiology signals from Webex</td><td>.phys</td></tr>
+              <tr><td>events/</td><td>Start timestamps and experimental event metadata</td><td>.mat</td></tr>
+              <tr><td>digitization/</td><td>3D optode layout, anatomical references, config</td><td>.csv, .txt</td></tr>
+            </table>
+            <p>Each run must include a complete and consistently named set of files: <code>.nirs</code>, <code>.phys</code>, <code>*_start.mat</code>, <code>*_events.mat</code>. Consistency is essential for automated processing with the GIVDOT pipeline.</p>
+          </div>
+        </details>
+
+      </div>
+    </section>
+
+    <section id="stage-init">
+      <header><h2>Stage 1. Initialisation</h2></header>
+      <div class="content">
+        <h3>What this stage does</h3>
+        <p>The initialisation stage loads your raw data files into GivDot's standardized data structure. For each subject, <code>dot_initialise</code> reads:</p>
+        <ul>
+          <li><strong>fNIRS data:</strong> Raw light intensity measurements from .nirs files (NIRx format)</li>
+          <li><strong>Physiological data:</strong> Heart rate, GSR, and other signals from .phys files</li>
+          <li><strong>Event timing:</strong> Experimental task structure (stimulus onsets, durations, conditions)</li>
+          <li><strong>Temporal alignment:</strong> Start time synchronization information for aligning fNIRS, physiology, and task events</li>
+          <li><strong>Spatial registration:</strong> Optode positions and anatomical landmarks for channel localization</li>
+        </ul>
+
+        <p>All this information is organized into GivDot's D structure, which will flow through subsequent processing stages. The data is saved in your subject's <code>2_PROC</code> folder as <code>nirsdot_SubXX.mat</code> and <code>physdot_SubXX.mat</code> files.</p>
+
+        <br>
+
+        <h3>Add to Gen_Pipeline</h3>
+        <p>Add the following code to your <code>Gen_Pipeline.m</code> script. This tells <code>dot_pipeline</code> to create an initialisation stage and generate your master control script.</p>
+                <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="tmpl-2">Copy</button></div>
+
+         <pre id="tmpl-2"><code>
+          <!-- % Gen_Pipeline.m -->
+%% Create Master Pipeline and Add Initialise Process 
+%-----------------------------------------------------------------------
+S                      = [];
+S.process(1).function  = 'initialise'; 
+S.process(1).mode      = '-default';
+
+S.master.name          = 'Master_Pipeline';
+S.master.path          =  PipeDir;
+S.master.mode          = 'create';
+          
+S.data.path            =  DataDir;
+          
+S.save.name            = 'Pipeline_Intialisation';
+S.save.path            =  PipeDir;
+          
+dot_pipeline(S)
+ </code></pre>
+
+        <h3>Generated files</h3>
+        <p>After running this code, <code>dot_pipeline</code> creates three files in your Pipeline folder:</p>
+          <ul>
+            <li><code>Master_Pipeline.m</code> — The main control script that executes your processing stages</li>
+            <li><code>Pipeline_Initialisation.m</code> — The stage script containing the actual data loading code</li>
+            <li><code>GUIDE_Pipeline_Initialisation.txt</code> — Documentation explaining the function parameters and options</li>
+          </ul>
+
+        <h3>Understanding Master_Pipeline</h3>
+        <p>Open <code>Master_Pipeline.m</code>. It should look like this:</p>
+
+        <pre><code>addpath('G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-Release')
+S                 = [];
+S.addpaths        = true;
+S.datapaths       = true;
+S.data_dir        = "G:\My Drive\GLM_Training\NIMCO\Data";
+[DDir,SDirs,GDir] = dot_paths(S);
+
+%%    Pipeline_Intialisation
+% ============================================================
+idxSub = 1;
+%idxSub = 1:numel(SDirs);
+Pipeline_Intialisation(SDirs,idxSub);</code></pre>
+
+        <p><strong>Key points:</strong></p>
+        <ul>
+          <li><code>idxSub = 1;</code> runs the stage on the first subject only (for testing)</li>
+          <li><code>%idxSub = 1:numel(SDirs);</code> is commented out—this line would run on all subjects</li>
+          <li><code>Pipeline_Initialisation(SDirs,idxSub)</code> calls your generated stage script</li>
+        </ul>
+
+        <p><strong>The test-then-apply workflow:</strong> GivDot defaults to processing one subject first so you can catch errors before running the entire dataset. This is a safety mechanism—you'll test each new stage on one subject, verify it works, then uncomment the "all subjects" line.</p>
+
+        <br>
+
+        <h3>Test on one subject</h3>
+        <p>Open <code>Master_Pipeline.m</code>, place your cursor in the <code>Pipeline_Initialisation</code> section, and click "Run Section" (or press Ctrl+Enter).</p>
+
+        <img src="tutorial_session1_cw_initialisation.png"
+             alt="Command window output after initialisation"
+             style="max-width: 50%; height: auto; display: block; margin: 1em auto;">
+
+        <p>Check your command window for the output shown above. If no errors appear, the stage worked correctly.</p>
+
+        <br>
+
+        <h3>Apply to all subjects</h3>
+        <p>Once you've confirmed the stage works on one subject, uncomment the line <code>%idxSub = 1:numel(SDirs);</code> so it reads:</p>
+
+        <pre><code>idxSub = 1:numel(SDirs);</code></pre>
+
+        <img src="tutorial_session1_uncomment.png"
+             alt="Uncommenting to run on all subjects"
+             style="max-width: 50%; height: auto; display: block; margin: 1em auto;">
+
+        <p>Run the section again. The initialisation will now process all subjects in your dataset. You've successfully created and executed your first pipeline stage.</p>
+
+
+ <details>
+     <summary>More details</summary>
+          <h3>Understanding the Key Fields to <code>dot_pipeline</code></h3>
+          <div>
+            <ul>
+              <li><code>S.process(n).function</code>: Defines a processing module to add to the pipeline (e.g., <code>'preproc_filter'</code>, <code>'initialise'</code>). Use successive <code>n = 1, 2, 3, ...</code> to chain steps.</li>  
+              <li><code>S.process(n).mode</code>: Specifies configuration options for the step. Use <code>'-default'</code> unless you need a specific configuration.</li>
+              <li><code>dot_function_list(prefix)</code>: Helper to list available processing modules. For example:<br><code>dot_function_list('dot_preproc')</code> lists all functions starting with <code>dot_preproc</code>.</li>
+              <li><code>S.master</code>: Describes the master batch script that controls execution of all subject-level pipelines.
+                <ul>
+                  <li><code>name</code>: Filename for the script</li>
+                  <li><code>path</code>: Directory to store it</li>
+                  <li><code>mode</code>: Use <code>'create'</code> or <code>'append'</code></li>
+                </ul>
+              </li>
+              <li><code>S.data.path</code>: Path to the dataset that the pipeline will process.</li>
+              <li><code>S.save</code>: Controls where and how the pipeline file itself is saved.
+                <ul>
+                  <li><code>name</code>: Output filename of the pipeline definition</li>
+                  <li><code>path</code>: Folder where it is saved</li>
+                </ul>
+              </li>
+            </ul>
+          </div>  
+
+          <h3>Understanding the outputs of <code>dot_pipeline</code></h3>
+      <div>
+        <p>
+          After running <code>dot_pipeline</code>, you should see that three new files have been created in your pipeline folder:
+          <ol>
+            <li><code>Master Pipeline.m</code>: The main pipeline script that will contain all the processing and analysis steps that will be applied to the data</li>
+            <li><code>Pipeline Intialisation.m</code>: A processing pipeline script that is called by <code>Master_Pipeline</code> that contains all the calls to GivDot.</li>
+            <li><code>GUIDE_Pipeline_Initialisation.txt</code>: A text document that explains all the specifications to the functions called in <code>Pipeline_Initialisation</code></li>
+          </ol>
+        </p>
+      </div>
+
+       <h3>Understanding the nirsdot file</h3>
+   <div>
+     
+   </div>
+        </details>
+      </div>
+
+    
+    </section>
+
+    <section id="stage-view-nirs">
+      <header><h2>Stage 2. Visual Inspection of fNIRS</h2></header>
+      <div class="content">
+        <h3>What this stage does</h3>
+        <p>Quality control is essential before preprocessing. This stage uses <code>dot_quality_dataviewer</code>, an interactive GUI that allows you to:</p>
+        <ul>
+          <li><strong>Visualize raw fNIRS signals:</strong> View light intensity timeseries for each wavelength and channel</li>
+          <li><strong>Identify bad channels:</strong> Spot channels with excessive noise, signal dropout, or saturation</li>
+          <li><strong>Mark problematic data:</strong> Flag channels for exclusion from subsequent analysis</li>
+          <li><strong>Apply provisional preprocessing:</strong> Test filtering or artifact correction interactively</li>
+        </ul>
+
+        <p><strong>Why this matters:</strong> fNIRS data quality varies across channels due to factors like hair, skin contact, and subject movement. Identifying poor-quality channels now prevents them from contaminating your group-level results later.</p>
+        <br>
+
+        <h3>Add to Gen_Pipeline</h3>
+        <p>Add the following code to your <code>Gen_Pipeline.m</code> script. Note that <code>S.master.mode = 'append'</code> adds this stage to your existing master script (instead of creating a new one).</p>
+         <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="tmpl-3">Copy</button></div>
+         <pre id="tmpl-3"><code>
+          <!-- % Gen_Pipeline.m -->
+%% Initial fNIRS data quality review
+%--------------------------------------------------------------------------
+S                      = [];
+S.process(1).function  = 'quality_dataviewer'; 
+S.process(1).mode      = '-raw -nirs';
+
+S.master.name          = 'Master_Pipeline';
+S.master.path          =  PipeDir;
+S.master.mode          = 'append';
+S.data.path            =  DataDir;
+S.save.name            = 'Quality_Intialisation_NIRS';
+S.save.path            =  PipeDir;
+dot_pipeline(S)
+        </code></pre>
+
+        <p><strong>File selection prompt:</strong> When you run this code, a file browser will appear. Navigate to your first subject's <code>2_PROC</code> folder and select <code>nirsdot_Sub02.mat</code>. GivDot will automatically apply the same pattern (finding <code>nirsdot_*.mat</code> in each subject's <code>2_PROC</code> folder) to all subjects.</p>
+
+                <img src="tutorial_session1_selectfile.png"
+                         alt="GivDot select .nirs file"
+                         style="max-width: 80%; height: auto; display: block; margin: 1em auto;">
+
+                         <br>
+
+        <h3>Generated files</h3>
+        <p>Two new files appear in your Pipeline folder:</p>
+          <ul>
+            <li><code>Quality_Initialisation_NIRS.m</code> — Stage script for fNIRS quality review</li>
+            <li><code>GUIDE_Quality_Initialisation_NIRS.txt</code> — Documentation</li>
+          </ul>
+
+        <p>Check <code>Master_Pipeline.m</code>—you'll see a new section has been added for this quality review stage.</p>
+
+        <br>
+
+        <h3>Run the quality viewer</h3>
+        <p>Open <code>Master_Pipeline.m</code> and run the <code>Quality_Initialisation_NIRS</code> section. The GivDot data quality viewer window will open:</p>
+
+                <img src="tutorial_session1_dataquality.png"
+                         alt="GivDot quality viewer interface"
+                         style="max-width: 80%; height: auto; display: block; margin: 1em auto;">
+
+        <p><strong>What to look for:</strong> Examine each channel for signs of poor data quality such as flat lines (signal dropout), extreme spikes (motion artifacts), or excessive high-frequency noise. Use the viewer's tools to mark bad channels—these flags will be carried forward through preprocessing.</p>
+
+        <br>
+
+        <h3>Learn visual inspection</h3>
+        <p>If you're unfamiliar with fNIRS quality assessment, watch the tutorial video below:</p>
+
+                <!-- Simple Video Tutorial Button -->
+        <!-- <div class="callout" style="text-align: center; margin: 1em auto;">
+            <p><strong>📹 fNIRS Visual Inspection Tutorial</strong></p>
+            <p style="margin: 16px 0;">Learn how to identify bad channels and assess data quality</p>
+            <a href="big_buck_bunny.mp4" target="_blank" class="btn" style="display: inline-block; padding: 12px 24px; background: var(--accent); color: var(--bg); text-decoration: none; border-radius: 8px; font-weight: bold; border: none;">
+                🎬 Watch Tutorial Video
+            </a>
+        </div> -->
+
+        
+        <!-- Embedded Video Player -->
+        <video width="640" height="360" controls style="display: block; margin: 1em auto;">
+            <source src="fnirs_quality_inspection_compressed.mp4" type="video/mp4">
+            Your browser does not support the video tag.
+            <p><a href="fnirs_quality_inspection.mp4">Download the video tutorial</a></p>
+        </video>
+
+        </p>
+    </section>
+
+    <section id="stage-view-phys">
+      <header><h2>Stage 3. Visual Inspection of Physiology</h2></header>
+      <div class="content">
+        <h3>What this stage does</h3>
+        <p>Just as with fNIRS data, physiological measurements require quality assessment. This stage reviews your auxiliary physiological signals to ensure they're suitable for analysis. In the NIMCO dataset, this includes:</p>
+        <ul>
+          <li><strong>Heart rate (HR):</strong> Cardiac activity that can be used as a physiological regressor in GLM analysis</li>
+          <li><strong>Galvanic skin response (GSR):</strong> Electrodermal activity reflecting sympathetic nervous system arousal</li>
+        </ul>
+
+        <p><strong>Why inspect physiology?</strong> Physiological signals can serve as covariates of no interest (removing confounds) or as variables of interest (correlating with brain activity). Poor-quality physiological data can introduce noise rather than improve your model, so quality control is essential.</p>
+
+        <br>
+
+        <h3>Add to Gen_Pipeline</h3>
+        <p>Add the following code to your <code>Gen_Pipeline.m</code> script.</p>
+         <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="tmpl-4">Copy</button></div>
+        <pre id="tmpl-4"><code>
+          <!-- % Gen_Pipeline.m -->
+%% Initial physio data quality review
+%--------------------------------------------------------------------------
+S                      = [];
+S.process(1).function  = 'quality_dataviewer';
+S.process(1).mode      = '-raw -phys';
+
+S.master.name          = 'Master_Pipeline';
+S.master.path          =  PipeDir;
+S.master.mode          = 'append';
+S.data.path            =  DataDir;
+S.save.name            = 'Quality_Intialisation_PHYS';
+S.save.path            =  PipeDir;
+dot_pipeline(S)
+        </code></pre>
+
+        <p><strong>File selection prompt:</strong> When you run this code, a file browser will appear. Navigate to your first subject's <code>2_PROC</code> folder and select <code>physdot_Sub02.mat</code>. GivDot will automatically apply the same pattern (finding <code>physdot_*.mat</code> in each subject's <code>2_PROC</code> folder) to all subjects.</p>
+
+        <h3>Generated files</h3>
+        <p>Two new files appear in your Pipeline folder:</p>
+          <ul>
+            <li><code>Quality_Initialisation_PHYS.m</code> — Stage script for physiological quality review</li>
+            <li><code>GUIDE_Quality_Initialisation_PHYS.txt</code> — Documentation</li>
+          </ul>
+
+        <p>Check <code>Master_Pipeline.m</code>—you'll see a new section has been added for this quality review stage.</p>
+
+        <br>
+
+        <h3>Run the quality viewer</h3>
+        <p>Open <code>Master_Pipeline.m</code> and run the <code>Quality_Initialisation_PHYS</code> section. The GivDot data quality viewer window will open, this time displaying your physiological signals (heart rate and GSR). Look for artifacts, signal dropout, implausible values, or recording errors that could affect your analysis.</p>
+  
+
+      </div>
+    </section>
+
+    <section id="stage-preproc">
+      <header><h2>Stage 4. fNIRS preprocessing</h2></header>
+      <div class="content">
+        <h3>What this stage does</h3>
+        <p>Raw fNIRS data is noisy. It contains artifacts from head movement, heartbeat, breathing, and random electronic noise from the recording equipment. Preprocessing cleans up these signals so you can see the actual brain activity related to your experimental task.</p>
+
+        <p><strong>The preprocessing pipeline applies these steps in sequence:</strong></p>
+          <ol>
+            <li><strong>Spatial registration:</strong> Records where each measurement channel is located on the brain, so you know which brain regions you're measuring from</li>
+            <li><strong>Convert intensity to optical density:</strong> Transforms the raw light measurements into a format that's easier to work with mathematically (optical density is proportional to the amount of light absorbed by the tissue)</li>
+            <li><strong>Motion artifact correction:</strong> Removes sudden spikes and jumps in the signal caused when the participant moves their head</li>
+            <li><strong>Low-pass filtering:</strong> Removes fast, random noise while keeping the slower hemodynamic brain signals we're interested in (brain responses typically occur over several seconds)</li>
+            <li><strong>Convert to hemoglobin concentrations:</strong> Calculates how much oxygenated hemoglobin (HbO) and deoxygenated hemoglobin (HbR) is present—these are what we actually care about when studying brain activity</li>
+            <li><strong>Calculate CBSI:</strong> Creates an additional signal type (correlation-based signal improvement) that combines HbO and HbR information to give cleaner results</li>
+            <li><strong>Downsample:</strong> Reduces the number of data points per second to make files smaller and faster to analyze (without losing important information)</li>
+            <li><strong>Rename file:</strong> Gives the final preprocessed file a clear, readable name (e.g., "preproc_Sub02.mat") so you can easily find it for the next analysis step</li>
+          </ol>
+
+        <br>
+
+        <h3>Add to Gen_Pipeline</h3>
+        <p>Add the following code to your <code>Gen_Pipeline.m</code> script. This single call chains together all eight preprocessing steps.</p>
+         <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="tmpl-5">Copy</button></div>
+        <pre id="tmpl-5"><code>
+          <!-- % Gen_Pipeline.m -->
+
+%% FNIRS Preprocessing
+%--------------------------------------------------------------------------
+S                        = [];
+S.process(1).function    = 'preproc_spatial_registration';
+S.process(1).mode        = '-default';
+S.process(2).function    = 'preproc_conv';
+S.process(2).mode        = '-intensity2od';
+S.process(3).function    = 'preproc_motion';
+S.process(3).mode        = '-default';
+S.process(4).function    = 'preproc_filter';
+S.process(4).mode        = '-low';
+S.process(5).function    = 'preproc_conv';
+S.process(5).mode        = '-od2conc';
+S.process(6).function    = 'preproc_calc';
+S.process(6).mode        = '-cbsi';
+S.process(7).function    = 'preproc_downsample';
+S.process(7).mode        = '-default';
+S.process(8).function    = 'rename';
+S.process(8).mode        = '-default -rename::preproc';
+
+S.master.name            = 'Master_Pipeline';
+S.master.path            =  PipeDir;
+S.master.mode            = 'append';
+S.data.path              =  DataDir;
+S.save.name              = 'Pipeline_NirsPreprocessing';
+S.save.path              =  PipeDir;
+dot_pipeline(S)</code></pre>
+
+        <h3>Generated files</h3>
+        <p>Two new files appear in your Pipeline folder:</p>
+          <ul>
+            <li><code>Pipeline_NirsPreprocessing.m</code> — Stage script containing all eight preprocessing steps</li>
+            <li><code>GUIDE_Pipeline_NirsPreprocessing.txt</code> — Documentation for each preprocessing function</li>
+          </ul>
+
+        <p>Check <code>Master_Pipeline.m</code>—a new section for preprocessing has been added.</p>
+
+        <br>
+
+        <h3>Run preprocessing</h3>
+        <p>Open <code>Master_Pipeline.m</code> and run the <code>Pipeline_NirsPreprocessing</code> section on the first subject to test. This step processes the data through all eight stages sequentially. Depending on your dataset size and computer speed, this may take several minutes per subject.</p>
+
+        <p>Once confirmed working, uncomment <code>idxSub = 1:numel(SDirs);</code> to process all subjects.</p>
+
+        <br>
+
+        <div class="callout warn"><strong>Note for advanced users:</strong> The default parameters are suitable for most fNIRS datasets. To customize preprocessing parameters (e.g., filter cutoffs, motion correction thresholds), edit the generated <code>Pipeline_NirsPreprocessing.m</code> script directly after creation.</div>
+      </div>
+
+      <details>
+          <summary>More details</summary>
+        <h3>Prefixes</h3>
+        <table>
+<tr><th>Processing Step</th><th>Function</th><th>Prefix</th></tr>
+
+<tr><td>Spatial Registration</td><td><code>dot_preproc_spatial_registration</code></td><td>'r'</td></tr>
+          <tr><td>Conversion</td><td><code>dot_preproc_conv</code></td><td>'c'</td></tr>
+          <tr><td>Motion Correction</td><td><code>dot_preproc_motion</code></td><td>'m'</td></tr>
+          <tr><td>Filtering</td><td><code>dot_preproc_filter</code></td><td>'f'</td></tr>
+          <tr><td>Calculation</td><td><code>dot_preproc_calc</code></td><td>'c'</td></tr>
+          <tr><td>Downsampling</td><td><code>dot_preproc_downsample</code></td><td>'d'</td></tr>
+</table>
+        </details>
+    </section>
+
+    <section id="stage-merge">
+      <header><h2>Stage 5. Merge fNIRS and Physiology</h2></header>
+      <div class="content">
+        <h3>What this stage does</h3>
+        <p>Right now, your fNIRS brain data and physiological data (heart rate, GSR) are in separate files. This final step combines them into a single file with all measurements synchronized in time. This is essential for GLM analysis, where you might want to include physiological signals as regressors alongside your task conditions.</p>
+
+        <p><strong>What happens during merging:</strong></p>
+        <ul>
+          <li><strong>Time alignment:</strong> Uses the synchronization timestamps recorded at the start of each session to line up the fNIRS and physiological recordings precisely</li>
+          <li><strong>Matching sampling rates:</strong> If the two recordings were sampled at different rates (e.g., fNIRS at 10 Hz, physiology at 1000 Hz), the merge function resamples them to match</li>
+          <li><strong>Combining channels:</strong> Creates one dataset containing all your channels—both brain measurements and physiological measurements—organized together</li>
+          <li><strong>Preserving metadata:</strong> Keeps all the important information about your channels, events, and processing history in the merged file</li>
+        </ul>
+
+        <br>
+
+        <h3>Add to Gen_Pipeline</h3>
+        <p>Add the following code to your <code>Gen_Pipeline.m</code> script.</p>
+          <div class="codebar"><span class="label">MATLAB</span><button class="btn" data-copy="tmpl-6">Copy</button></div>
+        <pre id="tmpl-6"><code>
+          <!-- % Gen_Pipeline.m -->
+%% Merge datasets
+%--------------------------------------------------------------------------
+S                        = [];
+S.process(1).function    = 'preproc_merge'; 
+S.process(1).mode        = '-nirs -phys';
+
+S.master.name            = 'Master_Pipeline';
+S.master.path            =  PipeDir;
+S.master.mode            = 'append';
+S.data.path              =  DataDir;
+S.save.name              = 'Pipeline_Merge';
+S.save.path              =  PipeDir;
+dot_pipeline(S)
+        </code></pre>
+
+
+        <p><strong>File selection prompt:</strong> When you run this code, a file browser will appear. Navigate to your first subject's <code>2_PROC</code> folder and select <code>preprocenirsdot_Sub02.mat</code> after selecting a second prompt will appear
+        for the location of physiology data, select <code>physdot_Sub02.mat</code>
+        </p>
+
+        <h3>Generated files</h3>
+        <p>Two new files appear in your Pipeline folder:</p>
+          <ul>
+            <li><code>Pipeline_Merge.m</code> — Stage script for merging fNIRS and physiological data</li>
+            <li><code>GUIDE_Pipeline_Merge.txt</code> — Documentation</li>
+          </ul>
+
+        <p>Check <code>Master_Pipeline.m</code>—the merge stage has been added as the final preprocessing step.</p>
+
+        <br>
+
+        <h3>Run the merge</h3>
+        <p>Open <code>Master_Pipeline.m</code> and run the <code>Pipeline_Merge</code> section on the first subject to test. The merge creates a new file containing both fNIRS and physiological channels in perfect temporal alignment.</p>
+
+        <p>Once confirmed working, uncomment <code>idxSub = 1:numel(SDirs);</code> to merge data for all subjects.</p>
+
+        <br>
+
+        <p><strong>What's next?</strong> You've now completed the full preprocessing pipeline. Your data is cleaned, processed, and ready for GLM analysis. In the next tutorial session, you'll learn how to set up and run statistical models on this preprocessed data.</p>
+
+      </div>
+    </section>
+
+
+    <section id="appendix-example">
+      <header><h2>Appendix. Complete Gen_Pipeline example</h2></header>
+      <div class="content">
+        <div class="codebar"><span class="label">Minimal but runnable pattern</span><button class="btn" data-copy="tmpl-7">Copy</button></div>
+        <pre id="tmpl-7"><code>
+          <!-- % Gen_Pipeline.m -->
+RootDir = 'C:\Users\andre\Dropbox\Givaudan_GLMtraining';
+PipeDir = fullfile(RootDir, 'NIMCO','Pipeline');
+DataDir = fullfile(RootDir, 'NIMCO','Data');
+
+% add GivDot to path
+%-----------------------------------------------------------------------
+addpath('G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-Release')
+
+% add external toolboxes
+%-----------------------------------------------------------------------
+S                 = [];
+S.addpaths        = true;
+S.datapaths       = true;
+S.data_dir        = DataDir;
+[DDir,SDirs,GDir] = dot_paths(S);
+
+%% Create Master Pipeline and Add Initialise Process 
+%-----------------------------------------------------------------------
+S                      = [];
+S.process(1).function  = 'initialise'; 
+S.process(1).mode      = '-default';
+
+S.master.name          = 'Master_Pipeline';
+S.master.path          =  PipeDir;
+S.master.mode          = 'create';
+S.data.path            =  DataDir;
+S.save.name            = 'Pipeline_Intialisation';
+S.save.path            =  PipeDir;
+dot_pipeline(S)
+
+%% Initial fNIRS data quality review
+%--------------------------------------------------------------------------
+S                      = [];
+S.process(1).function  = 'quality_dataviewer'; 
+S.process(1).mode      = '-raw -nirs';
+
+S.master.name          = 'Master_Pipeline';
+S.master.path          =  PipeDir;
+S.master.mode          = 'append';
+S.data.path            =  DataDir;
+S.save.name            = 'Quality_Intialisation_NIRS';
+S.save.path            =  PipeDir;
+dot_pipeline(S)
+
+%% Initial physio data quality review
+%--------------------------------------------------------------------------
+S                      = [];
+S.process(1).function  = 'quality_dataviewer'; 
+S.process(1).mode      = '-raw -phys';
+
+S.master.name          = 'Master_Pipeline';
+S.master.path          =  PipeDir;
+S.master.mode          = 'append';
+S.data.path            =  DataDir;
+S.save.name            = 'Quality_Intialisation_PHYS';
+S.save.path            =  PipeDir;
+dot_pipeline(S)
+
+%% Preprocessing
+%--------------------------------------------------------------------------
+S                        = [];
+S.process(1).function    = 'preproc_spatial_registration'; 
+S.process(1).mode        = '-default';
+S.process(2).function    = 'preproc_conv'; 
+S.process(2).mode        = '-intensity2od';
+S.process(3).function    = 'preproc_filter'; 
+S.process(3).mode        = '-low';
+S.process(4).function    = 'preproc_conv'; 
+S.process(4).mode        = '-od2conc';
+S.process(5).function    = 'preproc_calc'; 
+S.process(5).mode        = '-cbsi';
+S.process(6).function    = 'preproc_downsample'; 
+S.process(6).mode        = '-default';
+
+S.master.name            = 'Master_Pipeline';
+S.master.path            =  PipeDir;
+S.master.mode            = 'append';
+S.data.path              =  DataDir;
+S.save.name              = 'Pipeline_NirsPreprocessing';
+S.save.path              =  PipeDir;
+dot_pipeline(S)
+
+%% Merge datasets
+%--------------------------------------------------------------------------
+S                        = [];
+S.process(1).function    = 'preproc_merge'; 
+S.process(1).mode        = '-nirs -phys';
+
+S.master.name            = 'Master_Pipeline';
+S.master.path            =  PipeDir;
+S.master.mode            = 'append';
+S.data.path              =  DataDir;
+S.save.name              = 'Pipeline_Merge';
+S.save.path              =  PipeDir;
+dot_pipeline(S)
+</code></pre>
+      </div>
+    </section>
+<section id="appendix-example-master">
+      <header><h2>Appendix. Complete Master_Pipeline example</h2></header>
+      <div class="content">
+        <div class="codebar"><span class="label">Minimal but runnable pattern</span><button class="btn" data-copy="tmpl-2">Copy</button></div>
+        <pre id="tmpl-2"><code>% Master_Pipeline.m
+          addpath('G:\Shared drives\Neuroscience Team\Research projects\2025 Metabolight_UCL\GLM\GivDot-Release')
+S                 = [];
+S.addpaths        = true;
+S.datapaths       = true;
+S.data_dir        = "G:\My Drive\GLM_Training\NIMCO\Data";
+[DDir,SDirs,GDir] = dot_paths(S);
+
+%%    Pipeline_Intialisation 
+% ============================================================ 
+idxSub = 1; 
+%idxSub = 1:numel(SDirs); 
+Pipeline_Intialisation(SDirs,idxSub); 
+%%    Quality_Intialisation_NIRS 
+% ============================================================ 
+idxSub = 1; 
+%idxSub = 1:numel(SDirs); 
+Quality_Intialisation_NIRS(SDirs,idxSub); 
+%%    Quality_Intialisation_PHYS 
+% ============================================================ 
+idxSub = 1; 
+%idxSub = 1:numel(SDirs); 
+Quality_Intialisation_PHYS(SDirs,idxSub); 
+%%    Pipeline_NirsPreprocessing 
+% ============================================================ 
+idxSub = 1; 
+%idxSub = 1:numel(SDirs); 
+Pipeline_NirsPreprocessing(SDirs,idxSub); 
+%%    Pipeline_Merge 
+% ============================================================ 
+idxSub = 1; 
+%idxSub = 1:numel(SDirs); 
+Pipeline_Merge(SDirs,idxSub); 
+
+    </code></pre>
+      </div>
+    </section>
+    
+        <p class="footer">Prepared for GivDot Session 1. This document is self contained. You can print it or view it offline.</p>
+
+  </main>
+</div>
+
+<script src="tutorial.js"></script>
+
+</body>
+</html>

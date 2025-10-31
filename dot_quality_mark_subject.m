@@ -1,0 +1,1 @@
+function D = dot_quality_mark_channel(S)
