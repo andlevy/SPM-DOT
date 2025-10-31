@@ -1,6 +1,6 @@
-# GivDot - fNIRS Data Analysis Toolbox
+# SPM-DOT - fNIRS Data Analysis Toolbox
 
-**GivDot** is a MATLAB toolbox for analyzing functional near-infrared spectroscopy (fNIRS) brain imaging data. It provides tools for preprocessing fNIRS signals and performing statistical analysis using the General Linear Model (GLM).
+**SPM-DOT** is a MATLAB toolbox for analyzing functional near-infrared spectroscopy (fNIRS) brain imaging data. It provides tools for preprocessing fNIRS signals and performing statistical analysis using the General Linear Model (GLM).
 
 ## What You Need
 
@@ -10,23 +10,23 @@
 
 ## Getting Started
 
-### Step 1: Add GivDot to Your MATLAB Path
+### Step 1: Add SPM-DOT to Your MATLAB Path
 
-Before you can use GivDot, you need to tell MATLAB where to find it.
+Before you can use SPM-DOT, you need to tell MATLAB where to find it.
 
 1. Open MATLAB
 2. In the MATLAB toolbar, click on the **"Home"** tab
 3. Click the **"Set Path"** button
 4. Click **"Add Folder..."**
-5. Navigate to your GivDot folder and select it
+5. Navigate to your SPM-DOT folder and select it
 6. Click **"Save"**
 7. Click **"Close"**
 
-You only need to do this once. GivDot will now be available every time you open MATLAB.
+You only need to do this once. SPM-DOT will now be available every time you open MATLAB.
 
 ### Step 2: Run Your First Tutorial
 
-The best way to learn GivDot is through the interactive tutorials. Start with Session 1:
+The best way to learn SPM-DOT is through the interactive tutorials. Start with Session 1:
 
 ```matlab
 dot_tutorial('Session1')
@@ -56,7 +56,7 @@ dot_tutorial('NIMCO')     % Complete dataset example
 
 ## Basic Workflow Overview
 
-A typical fNIRS analysis in GivDot follows these steps:
+A typical fNIRS analysis in SPM-DOT follows these steps:
 
 1. **Initialize**: Load your fNIRS data
 2. **Preprocess**: Clean and prepare the data (remove noise, correct motion artifacts)
@@ -76,7 +76,7 @@ Once you've completed Session 1, you'll be ready to:
 
 ## Folder Structure
 
-After running analyses, GivDot creates organized folders:
+After running analyses, SPM-DOT creates organized folders:
 
 ```
 YourDataFolder/
@@ -90,7 +90,5 @@ YourDataFolder/
 ```
 
 Happy analyzing!
-
-If you need any technical support please get in touch with Andrew (A.Levy@metabolightltd.co.uk)
 
 ---
